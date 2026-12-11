@@ -5,7 +5,8 @@ from flask_limiter.util import get_remote_address
 from dotenv import load_dotenv
 from groq import Groq
 
-load_dotenv()
+from pathlib import Path
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 app = Flask(__name__, static_folder="../frontend", static_url_path="")
 limiter = Limiter(get_remote_address, app=app, storage_uri="memory://")
 MAX_CHARS = 3000
@@ -94,10 +95,10 @@ def analyze():
     warnings, items = [], []
     try:
         raw = call_llm(text)
-    except Exception:
+    except Exception as e:
+        print("LLM ERROR:", repr(e))
         raw = []
         warnings.append("AI analysis is unavailable, so only rule-based checks are shown.")
-
     # Verify every quote against the pasted text. No valid quote, no item.
     for it in raw:
         span = find_quote(text, it.get("quote"))
