@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BriefReady</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1>BriefReady</h1>
+<p class="sub">Paste a client's request. See what they actually said, what is unclear, and what to ask. Nothing is guessed.</p>
+
+<h2 class="small">Start with a sample</h2>
+<div id="gallery" class="gallery" role="list"></div>
+
+<label for="input"><strong>Client request</strong></label>
+<textarea id="input" maxlength="3000" placeholder="Build a modern website quickly for my bakery..."></textarea>
+<div class="row">
+  <button id="go" class="main" type="button">Analyse request</button>
+  <span id="msg" role="alert"></span>
+</div>
+<p class="hint">Remove sensitive client details before pasting. Your text is not stored.</p>
+
+<section id="results" hidden>
+  <div id="warn"></div>
+  <p class="note">This is a draft. Check and edit everything before you use it.</p>
+
+  <div id="summary" class="summary" aria-live="polite"></div>
+
+  <div class="cols">
+    <div>
+      <h2>Original text</h2>
+      <div class="panel"><p id="orig"></p></div>
+      <p class="hint">Green: confirmed. Yellow: unclear or vague. Click a finding to see its quote.</p>
+    </div>
+    <div>
+      <h2>Review</h2>
+      <div class="filters" role="group" aria-label="Filter findings">
+        <button type="button" data-filter="all" class="active">All</button>
+        <button type="button" data-filter="confirmed">Confirmed</button>
+        <button type="button" data-filter="unclear">Unclear</button>
+        <button type="button" data-filter="missing">Missing</button>
+      </div>
+      <div class="panel"><ul id="items"></ul></div>
+    </div>
+  </div>
+
+  <h2>Questions to ask the client</h2>
+  <div class="field">
+    <textarea id="questions" aria-label="Questions to ask the client"></textarea>
+    <div class="row"><button type="button" data-copy="questions">Copy</button></div>
+  </div>
+
+  <h2>Project brief</h2>
+  <div class="field">
+    <textarea id="brief" aria-label="Project brief"></textarea>
+    <div class="row"><button type="button" data-copy="brief">Copy</button></div>
+  </div>
+
+  <h2>Deliverables checklist</h2>
+  <div class="field">
+    <textarea id="checklist" aria-label="Deliverables checklist"></textarea>
+    <div class="row"><button type="button" data-copy="checklist">Copy</button></div>
+  </div>
+
+  <div class="row"><button id="download" class="main" type="button">Download everything (.md)</button></div>
+</section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
