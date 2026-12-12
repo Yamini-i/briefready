@@ -4,69 +4,125 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BriefReady</title>
+<meta name="theme-color" content="#16213a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2316213a'/%3E%3Cpath d='M18 33l9 9 19-21' fill='none' stroke='%232dd4a4' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>
+  // Set the saved theme before the page paints, so there is no flash
+  try {
+    var t = localStorage.getItem('theme');
+    if (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';
+    if (t) document.documentElement.setAttribute('data-theme', t);
+  } catch (e) {}
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
+<header class="hero">
+  <button id="theme" class="theme" type="button" aria-label="Switch to dark mode" title="Switch theme">&#127769;</button>
+  <div class="hero-inner">
+    <div class="logo" aria-hidden="true">&#10003;</div>
+    <h1>BriefReady</h1>
+    <p class="tagline">Turn a vague client message into a clear project brief. Every finding is backed by the client's own words. Nothing is guessed.</p>
+    <ul class="pills">
+      <li>&#128269; Quotes verified</li>
+      <li>&#128683; Nothing guessed</li>
+      <li>&#10067; Questions ready to send</li>
+    </ul>
+  </div>
+</header>
+
 <main>
-<h1>BriefReady</h1>
-<p class="sub">Paste a client's request. See what they actually said, what is unclear, and what to ask. Nothing is guessed.</p>
+  <section class="step">
+    <ol class="how" aria-label="How it works">
+      <li><span class="how-ico" aria-hidden="true">&#128203;</span><strong>Paste</strong><span>the client's message</span></li>
+      <li class="arrow" aria-hidden="true">&#10140;</li>
+      <li><span class="how-ico" aria-hidden="true">&#128269;</span><strong>Analyse</strong><span>see what is clear and what is not</span></li>
+      <li class="arrow" aria-hidden="true">&#10140;</li>
+      <li><span class="how-ico" aria-hidden="true">&#9993;</span><strong>Ask</strong><span>send the questions, get the brief</span></li>
+    </ol>
 
-<h2 class="small">Start with a sample</h2>
-<div id="gallery" class="gallery" role="list"></div>
+    <h2><span class="num">1</span> Pick a sample or paste your own</h2>
+    <div id="gallery" class="gallery" role="list"></div>
 
-<label for="input"><strong>Client request</strong></label>
-<textarea id="input" maxlength="3000" placeholder="Build a modern website quickly for my bakery..."></textarea>
-<div class="row">
-  <button id="go" class="main" type="button">Analyse request</button>
-  <span id="msg" role="alert"></span>
-</div>
-<p class="hint">Remove sensitive client details before pasting. Your text is not stored.</p>
-
-<section id="results" hidden>
-  <div id="warn"></div>
-  <p class="note">This is a draft. Check and edit everything before you use it.</p>
-
-  <div id="summary" class="summary" aria-live="polite"></div>
-
-  <div class="cols">
-    <div>
-      <h2>Original text</h2>
-      <div class="panel"><p id="orig"></p></div>
-      <p class="hint">Green: confirmed. Yellow: unclear or vague. Click a finding to see its quote.</p>
+    <label for="input" class="lbl">Client request</label>
+    <textarea id="input" maxlength="3000" placeholder="Build a modern website quickly for my bakery..."></textarea>
+    <div class="row between">
+      <span class="counter" id="counter">0 / 3000</span>
     </div>
-    <div>
-      <h2>Review</h2>
-      <div class="filters" role="group" aria-label="Filter findings">
-        <button type="button" data-filter="all" class="active">All</button>
-        <button type="button" data-filter="confirmed">Confirmed</button>
-        <button type="button" data-filter="unclear">Unclear</button>
-        <button type="button" data-filter="missing">Missing</button>
+    <div class="row">
+      <button id="go" class="main big" type="button"><span class="spin" aria-hidden="true"></span><span id="gotext">Analyse request</span></button>
+      <span id="msg" role="alert"></span>
+    </div>
+    <p class="hint">Remove sensitive client details before pasting. Your text is not stored.</p>
+  </section>
+
+  <section id="results" hidden>
+    <h2><span class="num">2</span> Here is what we found</h2>
+    <div id="warn"></div>
+    <p class="note">This is a draft. Check and edit everything before you use it.</p>
+
+    <div class="legend" aria-label="Colour guide">
+      <span class="chip c-ok">Confirmed: the client said it clearly</span>
+      <span class="chip c-maybe">Unclear: needs a question</span>
+      <span class="chip c-gap">Missing: never mentioned</span>
+    </div>
+
+    <div id="summary" class="summary" aria-live="polite"></div>
+
+    <div class="score" id="scorebox">
+      <div class="score-top"><strong>Clarity score</strong><span id="scoretext">0%</span></div>
+      <div class="bar" role="progressbar" aria-label="Clarity score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="scorefill"></div></div>
+      <p class="hint" id="scorehint"></p>
+    </div>
+
+    <div class="cols">
+      <div>
+        <h3>Original text</h3>
+        <div class="panel"><p id="orig"></p></div>
+        <p class="hint">Highlighted words are the client's own. Click a finding to jump to its quote.</p>
       </div>
-      <div class="panel"><ul id="items"></ul></div>
+      <div>
+        <h3>Review</h3>
+        <div class="filters" role="group" aria-label="Filter findings">
+          <button type="button" data-filter="all" class="active">All</button>
+          <button type="button" data-filter="confirmed">Confirmed</button>
+          <button type="button" data-filter="unclear">Unclear</button>
+          <button type="button" data-filter="missing">Missing</button>
+        </div>
+        <div class="panel"><ul id="items"></ul></div>
+      </div>
     </div>
-  </div>
 
-  <h2>Questions to ask the client</h2>
-  <div class="field">
-    <textarea id="questions" aria-label="Questions to ask the client"></textarea>
-    <div class="row"><button type="button" data-copy="questions">Copy</button></div>
-  </div>
+    <h2><span class="num">3</span> Use it</h2>
 
-  <h2>Project brief</h2>
-  <div class="field">
-    <textarea id="brief" aria-label="Project brief"></textarea>
-    <div class="row"><button type="button" data-copy="brief">Copy</button></div>
-  </div>
+    <h3>Questions to ask the client</h3>
+    <div class="field">
+      <textarea id="questions" aria-label="Questions to ask the client"></textarea>
+      <div class="row"><button type="button" data-copy="questions">Copy</button></div>
+    </div>
 
-  <h2>Deliverables checklist</h2>
-  <div class="field">
-    <textarea id="checklist" aria-label="Deliverables checklist"></textarea>
-    <div class="row"><button type="button" data-copy="checklist">Copy</button></div>
-  </div>
+    <h3>Project brief</h3>
+    <div class="field">
+      <textarea id="brief" aria-label="Project brief"></textarea>
+      <div class="row"><button type="button" data-copy="brief">Copy</button></div>
+    </div>
 
-  <div class="row"><button id="download" class="main" type="button">Download everything (.md)</button></div>
-</section>
+    <h3>Deliverables checklist</h3>
+    <div class="field">
+      <textarea id="checklist" aria-label="Deliverables checklist"></textarea>
+      <div class="row"><button type="button" data-copy="checklist">Copy</button></div>
+    </div>
+
+    <div class="row">
+      <button id="download" class="main big" type="button">&#11015; Download everything (.md)</button>
+      <button id="print" type="button">&#128424; Print</button>
+    </div>
+  </section>
 </main>
+
+<footer class="foot">BriefReady &middot; Built by Team VHack &middot; Every finding is checked against the client's exact words.</footer>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
 </body>
 </html>
