@@ -35,12 +35,23 @@ VAGUE.update({
     "cheap": "No budget given",
     "later": "No date given",
     "eventually": "No date given",
+    "jaldi": "No date given", "aasan": "Not measurable",
+    "accha": "Style is subjective", "badhiya": "Style is subjective",
 })
-MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+INJECTION_RE = (
+    r"\b(ignore (all |any )?(the )?(previous|prior|above) instructions?"
+    r"|disregard (all |any )?(the )?(previous|prior|above)"
+    r"|system prompt|reply with the word)\b"
+)
+
+MONTH = (r"(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?"
+         r"|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)")
+NUM = r"(\d+|one|two|three|four|five|six|seven|eight|nine|ten)"
 DEADLINE_RE = (
     r"\b(\d{1,2}(st|nd|rd|th)?\s+" + MONTH + r"|" + MONTH + r"\s+\d{1,2}"
     r"|\d{1,2}[/-]\d{1,2}([/-]\d{2,4})?"
-    r"|(within|in)\s+\d+\s+(days?|weeks?|months?)|\d+\s+(days?|weeks?|months?))\b"
+    r"|(within|in)\s+" + NUM + r"\s+(days?|weeks?|months?)"
+    r"|" + NUM + r"\s+(days?|weeks?|months?)|tomorrow|tonight)\b"
 )
 # decision name -> regex that shows the request mentions it, and the question to ask
 DECISIONS = [
@@ -48,7 +59,7 @@ DECISIONS = [
     ("Number of pages", r"\b(pages?|screens?)\b", "How many pages or screens do you need?"),
     ("Content and image supplier", r"\b(content|text|photos?|images?|copy|logo)\b", "Who will provide the text and images?"),
     ("Budget", r"\b(budget|price|cost|pay|paying)\b|[$₹]", "What is your budget range?"),
-    ("Platform", r"\b(ios|android|web|mobile|wordpress|shopify)\b", "Which platform should this run on?"),
+    ("Platform", r"\b(ios|android|web\w*|apps?|mobile|wordpress|shopify)\b", "Which platform should this run on?"),
     ("Definition of done", r"\b(done|complete|handover|launch|live)\b", "How will we both know the work is finished?"),
 ]
 
@@ -93,9 +104,12 @@ def find_quote(text, quote):
 
 def error(msg, code, status):
     return jsonify({"error": msg, "code": code}), status
+
+
 @app.errorhandler(429)
 def too_many(e):
     return error("Too many requests. Please wait a minute and try again.", "rate_limited", 429)
+
 
 @app.get("/")
 def index():
@@ -119,7 +133,8 @@ def analyze():
         return error(f"Keep the request under {MAX_CHARS} characters.", "too_long", 400)
 
     warnings, items = [], []
-    if len(text.split()) < 3:    warnings.append("Very short request: add more detail for better results.")
+    if len(text.split()) < 3:
+        warnings.append("Very short request: add more detail for better results.")
     try:
         raw = call_llm(text)
     except Exception as e:
@@ -131,15 +146,27 @@ def analyze():
         span = find_quote(text, it.get("quote"))
         label = it.get("label") if it.get("label") in ("confirmed", "unclear") else "unclear"
         quote_lower = (it.get("quote") or "").lower()
-        hit = next((t for t in VAGUE if re.search(r"\b" + re.escape(t) + r"\b", quote_lower)), None)
+        # change 4, second half: skip sentences that give orders to the tool
+        if re.search(INJECTION_RE, quote_lower):
+            warnings.append("Ignored a sentence that looks like an instruction to the tool.")
+            continue
+        hit = next((t for t in VAGUE
+                    if re.search(r"\b" + re.escape(t) + r"\b", quote_lower)), None)
         if hit and label == "confirmed":
             label = "unclear"
             it["note"] = it.get("note") or VAGUE[hit]
+        # change 5: a date item without a real date cannot be confirmed
+        if (it.get("category") == "date" and label == "confirmed"
+                and not re.search(DEADLINE_RE, quote_lower, re.IGNORECASE)):
+            label = "unclear"
+            it["note"] = it.get("note") or "No exact date given"
         if span is None:
-            warnings.append(f'Removed "{it.get("title", "an item")}": its quote was not found in your text.')
+            title = it.get("title", "an item")
+            warnings.append(f'Removed "{title}": its quote was not found in your text.')
             continue
-        items.append({"id": len(items) + 1, "category": it.get("category", "feature"), "title": it.get("title", ""),
-                      "label": label, "quote": text[span[0]:span[1]], "start": span[0], "end": span[1],
+        items.append({"id": len(items) + 1, "category": it.get("category", "feature"),
+                      "title": it.get("title", ""), "label": label,
+                      "quote": text[span[0]:span[1]], "start": span[0], "end": span[1],
                       "note": it.get("note", "")})
 
     # Vague words
