@@ -139,6 +139,21 @@ ul{list-style:none;margin:0;padding:0}
 @keyframes slide{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes blink{50%{outline-color:transparent}}
+@keyframes float{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(34px,-26px) scale(1.15)}}
+@keyframes drift{0%,100%{transform:translate(0,0) rotate(0)}50%{transform:translate(-28px,18px) rotate(40deg)}}
+
+/* ---------- Floating shapes in the banner ---------- */
+.shapes{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.shapes span{position:absolute;display:block;border-radius:50%}
+.shapes .s1{width:240px;height:240px;left:8%;top:-60px;background:radial-gradient(circle,#ff2e93,transparent 70%);opacity:.55;filter:blur(14px);animation:float 12s ease-in-out infinite}
+.shapes .s2{width:300px;height:300px;right:12%;bottom:-120px;background:radial-gradient(circle,#4f8bff,transparent 70%);opacity:.6;filter:blur(16px);animation:float 16s ease-in-out -4s infinite}
+.shapes .s3{width:90px;height:90px;right:28%;top:30px;border:3px solid rgba(255,79,163,.7);box-shadow:0 0 18px rgba(255,46,147,.6);animation:drift 14s ease-in-out infinite}
+.shapes .s4{width:46px;height:46px;left:44%;bottom:26px;border-radius:12px;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.45);animation:drift 10s ease-in-out -3s infinite}
+@media(max-width:640px){.shapes .s3{display:none}}
+
+/* ---------- Scroll-in reveal ---------- */
+.reveal{opacity:0;transform:translateY(32px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
+.reveal.in{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ---------- Print (always light) ---------- */
@@ -146,6 +161,7 @@ ul{list-style:none;margin:0;padding:0}
   :root,:root[data-theme="dark"]{--ink:#16213a;--paper:#fff;--line:#d5dbe6;--card:#fff;--card2:#fff;--ok:#d6efe3;--okb:#1b7a52;--maybe:#fdeaa8;--mayb:#8a6400;--gap:#fbd9de;--gapb:#b3233b;--note:#fff7d6;--muted:#44506b}
   .hero,.step,.filters,.row,.foot,.toast,.gallery,button{display:none!important}
   body{background:#fff}
+  .reveal{opacity:1!important;transform:none!important}
   .panel,.score,.count{box-shadow:none}
   textarea{border:0;height:auto;min-height:0;overflow:visible}
 }

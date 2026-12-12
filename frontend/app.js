@@ -160,6 +160,7 @@ function render(text, d) {
   $('questions').value = d.questions.map((q, n) => (n + 1) + '. ' + q).join('\n');
   $('brief').value = d.brief_text;
   $('checklist').value = d.checklist_text;
+  replayReveal();
   $('results').scrollIntoView({behavior: 'smooth'});
 }
 
@@ -202,6 +203,24 @@ $('download').onclick = () => {
 };
 
 $('print').onclick = () => window.print();
+
+// ---------- Scroll-in animations ----------
+const REVEAL_SELECTOR = '#results > h2, #results > h3, #results > .field, #results > .cols, #results > .score';
+let revealObserver = null;
+if ('IntersectionObserver' in window) {
+  revealObserver = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (e.isIntersecting) { e.target.classList.add('in'); revealObserver.unobserve(e.target); }
+    });
+  }, {threshold: 0.12, rootMargin: '0px 0px -40px 0px'});
+}
+function replayReveal() {
+  document.querySelectorAll(REVEAL_SELECTOR).forEach(el => {
+    el.classList.add('reveal');
+    el.classList.remove('in');
+    if (revealObserver) revealObserver.observe(el); else el.classList.add('in');
+  });
+}
 
 // ---------- Dark mode ----------
 function applyTheme(t) {
