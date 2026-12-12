@@ -19,9 +19,32 @@ VAGUE = {
     "professional": "Style is subjective", "nice": "Style is subjective",
     "easy": "Not measurable", "flexible": "Not defined", "fast": "No target given",
 }
+
+VAGUE.update({
+    "intuitive": "Not measurable",
+    "scalable": "No target given",
+    "robust": "Not measurable",
+    "secure": "Level of security not defined",
+    "beautiful": "Style is subjective",
+    "great": "Not measurable",
+    "responsive": "Devices not defined",
+    "minimal": "Style is subjective",
+    "stylish": "Style is subjective",
+    "high quality": "Not measurable",
+    "best": "Not measurable",
+    "cheap": "No budget given",
+    "later": "No date given",
+    "eventually": "No date given",
+})
+MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+DEADLINE_RE = (
+    r"\b(\d{1,2}(st|nd|rd|th)?\s+" + MONTH + r"|" + MONTH + r"\s+\d{1,2}"
+    r"|\d{1,2}[/-]\d{1,2}([/-]\d{2,4})?"
+    r"|(within|in)\s+\d+\s+(days?|weeks?|months?)|\d+\s+(days?|weeks?|months?))\b"
+)
 # decision name -> regex that shows the request mentions it, and the question to ask
 DECISIONS = [
-    ("Deadline", r"\b(deadline|due|by \w+|before|within|\d+ (days?|weeks?)|date)\b", "What date do you need this delivered?"),
+    ("Deadline", DEADLINE_RE, "What date do you need this delivered?"),
     ("Number of pages", r"\b(pages?|screens?)\b", "How many pages or screens do you need?"),
     ("Content and image supplier", r"\b(content|text|photos?|images?|copy|logo)\b", "Who will provide the text and images?"),
     ("Budget", r"\b(budget|price|cost|pay|paying)\b|[$₹]", "What is your budget range?"),
