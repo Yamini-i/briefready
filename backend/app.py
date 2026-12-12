@@ -75,6 +75,7 @@ def call_llm(text):
     )
     raw = completion.choices[0].message.content or ""
     items = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])["items"]
+    items = [i for i in items if isinstance(i, dict)]
     if len(CACHE) < 200:
         CACHE[key] = items
     return items
@@ -92,7 +93,9 @@ def find_quote(text, quote):
 
 def error(msg, code, status):
     return jsonify({"error": msg, "code": code}), status
-
+@app.errorhandler(429)
+def too_many(e):
+    return error("Too many requests. Please wait a minute and try again.", "rate_limited", 429)
 
 @app.get("/")
 def index():
@@ -107,13 +110,16 @@ def health():
 @app.post("/api/analyze")
 @limiter.limit("10 per minute")
 def analyze():
-    text = ((request.get_json(silent=True) or {}).get("text") or "").strip()
+    data = request.get_json(silent=True)
+    text = data.get("text") if isinstance(data, dict) else ""
+    text = text.strip() if isinstance(text, str) else ""
     if not text:
         return error("Paste a client request first.", "empty", 400)
     if len(text) > MAX_CHARS:
         return error(f"Keep the request under {MAX_CHARS} characters.", "too_long", 400)
 
     warnings, items = [], []
+    if len(text.split()) < 3:    warnings.append("Very short request: add more detail for better results.")
     try:
         raw = call_llm(text)
     except Exception as e:
