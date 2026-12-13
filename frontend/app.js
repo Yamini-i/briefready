@@ -37,7 +37,7 @@ const SAMPLES = [
 const gallery = $('gallery');
 SAMPLES.forEach(s => {
   const b = document.createElement('button');
-  b.type = 'button'; b.className = 'card'; b.setAttribute('role', 'listitem');
+  b.type = 'button'; b.className = 'card'; b.setAttribute('aria-pressed', 'false');
   const ic = document.createElement('span'); ic.className = 'ico'; ic.append(icon(s.icon));
   const tx = document.createElement('span'); tx.className = 't';
   const t = document.createElement('strong'); t.textContent = s.title;
@@ -46,8 +46,7 @@ SAMPLES.forEach(s => {
   b.append(ic, tx);
   b.onclick = () => {
     $('input').value = s.text; $('msg').textContent = '';
-    document.querySelectorAll('.card').forEach(c => c.classList.remove('picked'));
-    b.classList.add('picked');
+    document.querySelectorAll('.card').forEach(c => { c.classList.toggle('picked', c === b); c.setAttribute('aria-pressed', String(c === b)); });
     updateCounter(); $('input').focus();
   };
   gallery.append(b);
@@ -57,13 +56,28 @@ SAMPLES.forEach(s => {
 $('tryExample').onclick = () => {
   const s = SAMPLES.find(x => x.title === 'Portfolio page');
   $('input').value = s.text; updateCounter();
-  document.querySelectorAll('.card').forEach(c => c.classList.toggle('picked', c.textContent.includes(s.title)));
+  document.querySelectorAll('.card').forEach(c => { const on = c.textContent.includes(s.title); c.classList.toggle('picked', on); c.setAttribute('aria-pressed', String(on)); });
   $('go').click();
 };
 
 // ---------- Character counter and Ctrl+Enter ----------
-function updateCounter() { $('counter').textContent = $('input').value.length + ' / 3000'; }
-$('input').addEventListener('input', updateCounter);
+function updateCounter() {
+  const n = $('input').value.length, max = $('input').maxLength;
+  $('counter').textContent = n + ' / ' + max;
+  $('counter').classList.toggle('near', n >= max * 0.9);
+}
+$('input').addEventListener('input', () => {
+  updateCounter();
+  if ($('input').getAttribute('aria-invalid')) clearMsg();   // the request was empty, now it is not
+});
+$('input').addEventListener('paste', e => {
+  const ta = $('input');
+  const pasted = (e.clipboardData && e.clipboardData.getData('text')) || '';
+  const room = ta.maxLength - (ta.value.length - (ta.selectionEnd - ta.selectionStart));
+  if (pasted.length > room) {
+    showNotice('Your text was shortened', 'The limit is ' + ta.maxLength + ' characters, so only the first part was kept. Split a very long request into parts.');
+  }
+});
 $('input').addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); $('go').click(); }
 });
@@ -91,22 +105,131 @@ function setLoading(on) {
   }, 1400);
 }
 
-$('go').onclick = async () => {
-  const text = $('input').value.trim();
-  $('msg').textContent = '';
-  if (!text) { $('msg').textContent = 'Paste a client request first.'; $('input').focus(); return; }
-  setLoading(true);
+// ---------- Small helpers: alerts, announcements, motion ----------
+const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
+// Tell screen readers something once, without moving focus
+function announce(msg) {
+  const live = $('srstatus');
+  live.textContent = '';
+  setTimeout(() => { live.textContent = msg; }, 60);
+}
+
+// One alert component for errors, warnings and notes (all text is set with textContent)
+function showAlert(host, kind, title, detail, opts = {}) {
+  const box = document.createElement('div');
+  box.className = 'alert ' + kind;
+  box.append(icon(kind === 'info' ? 'info' : 'alert'));
+  const body = document.createElement('div'); body.className = 'alert-body';
+  const t = document.createElement('strong'); t.textContent = title; body.append(t);
+  if (detail) { const p = document.createElement('p'); p.textContent = detail; body.append(p); }
+  if (opts.list && opts.list.length) {
+    const ul = document.createElement('ul');
+    opts.list.forEach(x => { const li = document.createElement('li'); li.textContent = x; ul.append(li); });
+    body.append(ul);
+  }
+  if (opts.actions && opts.actions.length) {
+    const row = document.createElement('div'); row.className = 'alert-actions';
+    opts.actions.forEach(a => {
+      const b = document.createElement('button'); b.type = 'button';
+      b.append(icon(a.icon), document.createTextNode(a.label));
+      b.onclick = a.run; row.append(b);
+    });
+    body.append(row);
+  }
+  box.append(body);
+  if (opts.dismiss) {
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'alert-x';
+    x.setAttribute('aria-label', 'Dismiss this message'); x.append(icon('x')); x.onclick = opts.dismiss;
+    box.append(x);
+  }
+  host.append(box);
+  return box;
+}
+
+// ---------- Friendly errors ----------
+class UiError extends Error {
+  constructor(title, detail, opts = {}) {
+    super(title);
+    this.title = title; this.detail = detail;
+    this.retry = opts.retry !== false;
+    this.focusInput = !!opts.focusInput;
+  }
+}
+
+function clearMsg() { $('msg').textContent = ''; $('input').removeAttribute('aria-invalid'); }
+
+function showError(err) {
+  const host = $('msg'); host.textContent = '';
+  const actions = err.retry ? [{label: 'Try again', icon: 'refresh', run: () => { clearMsg(); $('go').click(); }}] : [];
+  showAlert(host, 'error', err.title, err.detail, {actions, dismiss: clearMsg});
+  if (err.focusInput) { $('input').setAttribute('aria-invalid', 'true'); $('input').focus(); }
+}
+
+function showNotice(title, detail) {
+  const host = $('msg'); host.textContent = '';
+  showAlert(host, 'warn', title, detail, {dismiss: clearMsg});
+}
+
+// Turn an HTTP status into a plain-language message
+function explainFailure(status, body) {
+  const serverMsg = body && typeof body.error === 'string' ? body.error : '';
+  if (status === 400) return new UiError('Check your request', serverMsg || 'The server could not use that text. Edit it and try again.', {retry: false, focusInput: true});
+  if (status === 429) return new UiError('Too many requests', 'You can analyse up to 10 requests a minute. Wait a minute, then try again.');
+  if (status >= 500) return new UiError('The server had a problem', 'This is on our side, not yours. Wait a moment and try again, or pick a sample request.');
+  return new UiError('Something went wrong', serverMsg || 'The server sent an unexpected answer (' + status + '). Try again.');
+}
+
+async function requestAnalysis(text) {
+  if (navigator.onLine === false) throw new UiError("You're offline", 'Check your internet connection, then try again.');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 60000);
+  let r;
   try {
-    const r = await fetch('/api/analyze', {
+    r = await fetch('/api/analyze', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({text})
+      body: JSON.stringify({text}),
+      signal: ctrl.signal
     });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error || 'Something went wrong. Try again.');
-    render(text, d);
-  } catch (e) { $('msg').textContent = e.message; }
-  setLoading(false);
+  } catch (e) {
+    if (e.name === 'AbortError') throw new UiError('This is taking too long', 'The server may be waking up after being idle. Wait a few seconds and try again.');
+    throw new UiError("Can't reach the server", 'Check your internet connection. If the site was idle, it can take up to a minute to wake up.');
+  } finally { clearTimeout(timer); }
+  let body = null;
+  try { body = JSON.parse(await r.text()); } catch (e) { /* not JSON, for example an error page */ }
+  if (!r.ok) throw explainFailure(r.status, body);
+  if (!body || !Array.isArray(body.items) || !Array.isArray(body.vague_terms)) {
+    throw new UiError('Unexpected answer from the server', 'Reload the page and try again.');
+  }
+  body.warnings = Array.isArray(body.warnings) ? body.warnings : [];
+  body.questions = Array.isArray(body.questions) ? body.questions : [];
+  body.brief_text = body.brief_text || '';
+  body.checklist_text = body.checklist_text || '';
+  return body;
+}
+
+window.addEventListener('offline', () => toast("You're offline"));
+window.addEventListener('online', () => toast('Back online'));
+
+let busy = false;
+$('go').onclick = async () => {
+  if (busy) return;
+  const text = $('input').value.trim();
+  clearMsg();
+  if (!text) {
+    showError(new UiError('Paste a client request first', 'Type or paste what the client wrote, or pick a sample above.', {retry: false, focusInput: true}));
+    return;
+  }
+  if (anyEdited() && !window.confirm('You edited the questions, brief or checklist. Analysing again will replace your edits. Continue?')) return;
+  busy = true; setLoading(true);
+  try {
+    render(text, await requestAnalysis(text));
+  } catch (e) {
+    if (!(e instanceof UiError)) console.error(e);
+    showError(e instanceof UiError ? e : new UiError('Something went wrong', 'Try again. If it keeps happening, reload the page.'));
+  }
+  busy = false; setLoading(false);
 };
 
 // ---------- Count-up animation ----------
@@ -122,23 +245,133 @@ function countUp(el, to) {
 }
 
 // ---------- Render ----------
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const srText = t => { const s = document.createElement('span'); s.className = 'sr-only'; s.textContent = ' (' + t + ')'; return s; };
+let currentFilter = 'all';
+
+// Highlights: one mark per finding, vague words nested inside it (or marked on their own)
+function renderOriginal(text, d) {
+  const orig = $('orig'); orig.textContent = '';
+  const located = d.items
+    .filter(i => Number.isInteger(i.start) && Number.isInteger(i.end) && i.end > i.start)
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  const placed = []; let pos = 0;
+  located.forEach(i => { if (i.start >= pos) { placed.push(i); pos = i.end; } });
+
+  const vague = d.vague_terms.filter(v => Number.isInteger(v.start) && v.end > v.start);
+  const touchesPlaced = v => placed.some(i => v.start < i.end && v.end > i.start);
+  const events = placed.map(i => ({s: i.start, e: i.end, item: i}))
+    .concat(vague.filter(v => !touchesPlaced(v)).map(v => ({s: v.start, e: v.end, vague: v})))
+    .sort((a, b) => a.s - b.s);
+
+  const els = {}; let at = 0;
+  events.forEach(ev => {
+    if (ev.s < at) return;
+    orig.append(text.slice(at, ev.s));
+    const m = document.createElement('mark');
+    if (ev.item) {
+      const i = ev.item;
+      const tip = cap(i.label) + ': ' + i.title + (i.note && i.label !== 'missing' ? '. ' + i.note : '');
+      m.className = i.label; m.dataset.kind = i.label; m.dataset.tip = tip; m.dataset.id = i.id;
+      let p = i.start;
+      vague.filter(v => v.start >= i.start && v.end <= i.end).sort((a, b) => a.start - b.start).forEach(v => {
+        if (v.start < p) return;
+        m.append(text.slice(p, v.start));
+        const vg = document.createElement('span');
+        vg.className = 'vg'; vg.dataset.tip = 'Vague word: ' + v.why;
+        vg.append(text.slice(v.start, v.end), srText('vague word: ' + v.why));
+        m.append(vg); p = v.end;
+      });
+      m.append(text.slice(p, i.end), srText(tip));
+      m.onclick = () => revealFinding(i.id);
+      els[i.id] = m;
+    } else {
+      const v = ev.vague;
+      m.className = 'vague'; m.dataset.kind = 'unclear'; m.dataset.tip = 'Vague word: ' + v.why;
+      m.append(text.slice(v.start, v.end), srText('vague word: ' + v.why));
+    }
+    orig.append(m); at = ev.e;
+  });
+  orig.append(text.slice(at));
+
+  // A finding whose quote overlaps another finding's quote points at that highlight
+  located.forEach(i => {
+    if (els[i.id]) return;
+    const host = placed.find(p => i.start < p.end && i.end > p.start);
+    if (host) els[i.id] = els[host.id];
+  });
+  return els;
+}
+
+function flashMark(el) {
+  el.scrollIntoView({block: 'center', behavior: smooth()});
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1500);
+}
+
+// Click a highlight: find its row in the review list
+function revealFinding(id) {
+  if (currentFilter !== 'all') setFilter('all');
+  const li = document.querySelector('#items li[data-id="' + id + '"]');
+  if (!li) return;
+  li.scrollIntoView({block: 'nearest', behavior: smooth()});
+  li.classList.add('ping');
+  setTimeout(() => li.classList.remove('ping'), 1400);
+}
+
+function renderFindings(d, els) {
+  const list = $('items'); list.textContent = '';
+  d.items.forEach((i, n) => {
+    const li = document.createElement('li');
+    li.dataset.label = i.label; li.dataset.id = i.id;
+    li.style.animationDelay = Math.min(n, 12) * 60 + 'ms';
+    const target = els[i.id] ? document.createElement('button') : document.createElement('div');
+    target.className = 'finding';
+    if (els[i.id]) {
+      target.type = 'button';
+      target.title = 'Show this quote in the original text';
+      target.onclick = () => flashMark(els[i.id]);
+    }
+    const badge = document.createElement('span'); badge.className = 'badge ' + i.label; badge.textContent = cap(i.label);
+    const main = document.createElement('span'); main.className = 'f-main'; main.textContent = i.title;
+    target.append(badge, main);
+    const q = document.createElement('span'); q.className = 'f-quote';
+    q.textContent = i.quote ? '“' + i.quote + '”' : 'Never mentioned by the client';
+    target.append(q);
+    if (i.note && i.label !== 'missing') {
+      const nt = document.createElement('span'); nt.className = 'f-note'; nt.textContent = i.note; target.append(nt);
+    }
+    li.append(target); list.append(li);
+  });
+}
+
+// Warnings from the server, explained in plain words
+function renderWarnings(list) {
+  const host = $('warn'); host.textContent = '';
+  const removed = [], other = []; let aiDown = false;
+  list.forEach(w => {
+    let m;
+    if (/^AI analysis is unavailable/i.test(w)) aiDown = true;
+    else if ((m = w.match(/^Removed "(.*)": its quote was not found/))) removed.push(m[1]);
+    else other.push(w);
+  });
+  if (aiDown) {
+    showAlert(host, 'warn', 'AI analysis is unavailable',
+      'Only the rule-based checks ran: vague words and decisions the client never mentioned. Features and constraints are not listed. Try again in a minute.',
+      {actions: [{label: 'Run again', icon: 'refresh', run: () => $('go').click()}]});
+  }
+  if (removed.length) {
+    showAlert(host, 'info', removed.length + (removed.length === 1 ? ' AI finding was removed' : ' AI findings were removed'),
+      "Every finding must quote the client's exact words. These quotes were not found in the text, so they were left out:",
+      {list: removed});
+  }
+  other.forEach(w => showAlert(host, 'warn', 'Heads up', w));
+}
+
 function render(text, d) {
   $('results').hidden = false;
   $('ba').hidden = true;
-
-  // Highlight quotes in the original text (textContent only, so nothing runs as HTML)
-  const orig = $('orig'); orig.textContent = '';
-  const marks = d.items.filter(i => i.start !== null).map(i => ({s: i.start, e: i.end, cls: i.label, id: i.id}))
-    .concat(d.vague_terms.map(v => ({s: v.start, e: v.end, cls: 'vague'})))
-    .sort((a, b) => a.s - b.s);
-  const els = {}; let pos = 0;
-  marks.forEach(m => {
-    if (m.s < pos) return;
-    orig.append(text.slice(pos, m.s));
-    const el = document.createElement('mark'); el.className = m.cls; el.textContent = text.slice(m.s, m.e);
-    orig.append(el); if (m.id) els[m.id] = el; pos = m.e;
-  });
-  orig.append(text.slice(pos));
+  const els = renderOriginal(text, d);
 
   // Status summary with count-up
   const counts = {confirmed: 0, unclear: 0, missing: 0};
@@ -147,9 +380,10 @@ function render(text, d) {
   ['confirmed', 'unclear', 'missing'].forEach(k => {
     const box = document.createElement('div'); box.className = 'count ' + k;
     const n = document.createElement('b'); n.textContent = '0';
-    box.append(n, k[0].toUpperCase() + k.slice(1));
+    box.append(n, cap(k));
     sum.append(box);
     countUp(n, counts[k]);
+    $('n-' + k).textContent = '(' + counts[k] + ')';
   });
 
   // Clarity score = confirmed share of all findings
@@ -166,49 +400,30 @@ function render(text, d) {
       : 'Very vague. Ask the questions below first.';
   lastReport = {text, d, counts, score, hint: $('scorehint').textContent};
 
-  // Findings list
-  const list = $('items'); list.textContent = '';
-  d.items.forEach((i, n) => {
-    const li = document.createElement('li');
-    li.dataset.label = i.label;
-    li.style.animationDelay = (n * 60) + 'ms';
-    const b = document.createElement('span'); b.className = 'badge ' + i.label;
-    b.textContent = i.label[0].toUpperCase() + i.label.slice(1);
-    const t = document.createElement('span');
-    t.textContent = i.title + (i.quote ? ' (quote: "' + i.quote + '")' : ' (not stated)')
-      + (i.note && i.label !== 'missing' ? ' - ' + i.note : '');
-    li.append(b, t);
-    if (els[i.id]) {
-      li.tabIndex = 0;
-      const show = () => {
-        els[i.id].scrollIntoView({block: 'center', behavior: 'smooth'});
-        els[i.id].classList.add('flash');
-        setTimeout(() => els[i.id].classList.remove('flash'), 1500);
-      };
-      li.onclick = show;
-      li.onkeydown = e => { if (e.key === 'Enter') show(); };
-    }
-    list.append(li);
-  });
+  renderFindings(d, els);
   setFilter('all');
+  renderWarnings(d.warnings);
 
-  // Warnings
-  $('warn').textContent = '';
-  d.warnings.forEach(w => {
-    const p = document.createElement('p'); p.className = 'note'; p.textContent = w; $('warn').append(p);
-  });
+  setField('questions', d.questions.map((q, n) => (n + 1) + '. ' + q).join('\n'));
+  setField('brief', d.brief_text);
+  setField('checklist', d.checklist_text);
 
-  $('questions').value = d.questions.map((q, n) => (n + 1) + '. ' + q).join('\n');
-  $('brief').value = d.brief_text;
-  $('checklist').value = d.checklist_text;
+  announce('Analysis complete. ' + counts.confirmed + ' confirmed, ' + counts.unclear + ' unclear, '
+    + counts.missing + ' missing. Clarity score ' + score + ' percent.');
   replayReveal();
-  $('results').scrollIntoView({behavior: 'smooth'});
+  $('results-h').focus({preventScroll: true});
+  $('results').scrollIntoView({behavior: smooth()});
 }
 
-// ---------- Filters ----------
+// ---------- Filters (the legend chips and the filter buttons share this) ----------
 function setFilter(f) {
-  document.querySelectorAll('.filters button').forEach(b =>
-    b.classList.toggle('active', b.dataset.filter === f));
+  currentFilter = f;
+  document.querySelectorAll('[data-filter]').forEach(b => {
+    const on = b.dataset.filter === f;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  $('orig').dataset.filter = f;
   let shown = 0;
   document.querySelectorAll('#items li[data-label]').forEach(li => {
     const show = f === 'all' || li.dataset.label === f;
@@ -222,19 +437,60 @@ function setFilter(f) {
     li.textContent = 'No findings in this group.';
     $('items').append(li);
   }
+  $('filterhint').textContent = f === 'missing'
+    ? "These were never mentioned, so nothing is highlighted in the client's text." : '';
 }
-document.querySelectorAll('.filters button').forEach(b => b.onclick = () => setFilter(b.dataset.filter));
+// Pressing the active filter again goes back to All
+document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () =>
+  setFilter(b.dataset.filter !== 'all' && b.dataset.filter === currentFilter ? 'all' : b.dataset.filter));
+
+// ---------- Editable fields: questions, brief, checklist ----------
+const FIELDS = ['questions', 'brief', 'checklist'];
+const originals = {};
+
+function autosize(ta) {
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(Math.max(ta.scrollHeight + 4, 150), 420) + 'px';
+}
+const isEdited = id => id in originals && $(id).value !== originals[id];
+const anyEdited = () => FIELDS.some(isEdited);
+
+function syncField(id) {
+  const on = isEdited(id);
+  document.querySelector('[data-edited="' + id + '"]').hidden = !on;
+  document.querySelector('[data-reset="' + id + '"]').hidden = !on;
+}
+function setField(id, value) {
+  originals[id] = value;
+  $(id).value = value;
+  autosize($(id)); syncField(id);
+}
+FIELDS.forEach(id => $(id).addEventListener('input', () => { autosize($(id)); syncField(id); }));
+document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => {
+  const id = b.dataset.reset;
+  $(id).value = originals[id];
+  autosize($(id)); syncField(id);
+  toast('Restored the original');
+  $(id).focus();
+});
+window.addEventListener('resize', () => { if (!$('results').hidden) FIELDS.forEach(id => autosize($(id))); });
 
 // ---------- Copy, download, print ----------
 document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
-  const label = b.querySelector('span');
+  const label = b.querySelector('span'), ta = $(b.dataset.copy);
+  const reset = () => setTimeout(() => { label.textContent = 'Copy'; }, 1500);
   try {
-    await navigator.clipboard.writeText($(b.dataset.copy).value);
-    label.textContent = 'Copied'; toast('Copied to clipboard');
-  } catch (e) { label.textContent = 'Press Ctrl+C'; $(b.dataset.copy).select(); }
-  setTimeout(() => label.textContent = 'Copy', 1500);
+    await navigator.clipboard.writeText(ta.value);
+  } catch (e) {
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e2) { /* ignore */ }
+    if (!ok) { label.textContent = 'Press Ctrl+C'; reset(); return; }
+  }
+  label.textContent = 'Copied'; toast('Copied to clipboard'); reset();
 });
 
+// ---------- Download ----------
 $('download').onclick = () => {
   const md = $('brief').value + '\n\n## Deliverables checklist\n' + $('checklist').value
     + '\n\n## Questions for the client\n' + $('questions').value + '\n';
@@ -278,50 +534,51 @@ const REPORT_CSS = `
 *{box-sizing:border-box}
 @page{size:A4;margin:14mm}
 html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-body{margin:0;background:#eceff4;color:#24122c;font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
-.top{background:radial-gradient(60% 140% at 100% 0%,rgba(245,165,36,.38),transparent 60%),linear-gradient(135deg,#1c0a24,#2a1233 45%,#5a2a6e);color:#fff;padding:22px 0 26px;border-bottom:4px solid #f5a524}
+body{margin:0;background:#e9edf1;color:#14171c;font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+.top{background:radial-gradient(60% 140% at 100% 0%,rgba(232,103,42,.40),transparent 60%),linear-gradient(160deg,#0a0c10,#14171c 50%,#232831);color:#fff;padding:22px 0 26px;border-bottom:4px solid #e8672a}
 .wrap{max-width:820px;margin:0 auto;padding:0 20px}
 .top .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font:800 1.5rem Georgia,serif}
-.logo{width:34px;height:34px;border-radius:9px;border:2px solid #f5a524;display:grid;place-items:center}
-.logo svg{width:18px;height:18px;fill:none;stroke:#ffc766;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
-.meta{font-size:.9rem;color:#eadcf0}
+.logo{width:34px;height:34px;border-radius:9px;border:2px solid #e8672a;display:grid;place-items:center}
+.logo svg{width:18px;height:18px;fill:none;stroke:#ff9a63;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.meta{font-size:.9rem;color:#cfd6df}
 .sheet{background:#fff;max-width:820px;margin:-14px auto 24px;border-radius:14px;padding:28px 30px 22px;box-shadow:0 10px 36px rgba(30,27,75,.14)}
 h1{font:800 2rem/1.1 Georgia,serif;margin:0 0 4px}
-.sub{margin:0 0 18px;color:#5b536b}
-h2{font:700 1.2rem Georgia,serif;margin:26px 0 10px;padding-left:12px;border-left:4px solid #f5a524;break-after:avoid}
-h3{font:700 1rem system-ui,sans-serif;margin:14px 0 4px;color:#5a2a6e;break-after:avoid}
+.sub{margin:0 0 18px;color:#4b5563}
+h2{font:700 1.2rem Georgia,serif;margin:26px 0 10px;padding-left:12px;border-left:4px solid #e8672a;break-after:avoid}
+h3{font:700 1rem system-ui,sans-serif;margin:14px 0 4px;color:#0b3d91;break-after:avoid}
 p{margin:6px 0}
 ul,ol{margin:6px 0;padding-left:22px}
 li{margin:3px 0;break-inside:avoid}
 ul.todo{list-style:none;padding-left:0}
 ul.todo li{display:flex;gap:10px;align-items:center}
-.box{flex:none;width:15px;height:15px;border:2px solid #5a2a6e;border-radius:4px;display:inline-block}
-.box.on{background:#5a2a6e}
+.box{flex:none;width:15px;height:15px;border:2px solid #0b3d91;border-radius:4px;display:inline-block}
+.box.on{background:#0b3d91}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0 4px}
 .k{border:2px solid;border-radius:12px;padding:10px;text-align:center}
 .k b{display:block;font-size:1.9rem;line-height:1.1}
-.k.confirmed{background:#d6efe3;border-color:#1b7a52;color:#1b7a52}
+.k.confirmed{background:#d6efe3;border-color:#176b49;color:#176b49}
 .k.unclear{background:#fff1b3;border-color:#7a5200;color:#7a5200}
 .k.missing{background:#fbd9de;border-color:#b3233b;color:#b3233b}
-.k.score{background:#eceff4;border-color:#5a2a6e;color:#3b1a47}
+.k.score{background:#eef1f4;border-color:#0b3d91;color:#0b3d91}
 .bar{height:12px;border-radius:999px;background:#dfe4ec;margin:12px 0 4px;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#5a2a6e,#f5a524)}
-.hint{color:#5b536b;font-size:.9rem;margin:2px 0 0}
+.bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#0b3d91,#e8672a)}
+.hint{color:#4b5563;font-size:.9rem;margin:2px 0 0}
 table{width:100%;border-collapse:collapse;font-size:.9rem}
-th{text-align:left;background:#2a1233;color:#fff;padding:7px 10px}
-td{padding:7px 10px;border-bottom:1px solid #d3d9e2;vertical-align:top}
+th{text-align:left;background:#14171c;color:#fff;padding:7px 10px}
+td{padding:7px 10px;border-bottom:1px solid #d7dce3;vertical-align:top}
 tr{break-inside:avoid}
 .b{display:inline-block;font-size:.78rem;font-weight:700;padding:1px 9px;border-radius:10px}
-.b.confirmed{background:#d6efe3;color:#1b7a52}
+.b.confirmed{background:#d6efe3;color:#176b49}
 .b.unclear{background:#fff1b3;color:#7a5200}
 .b.missing{background:#fbd9de;color:#b3233b}
-.nt{color:#5b536b;font-size:.85rem}
-.orig{background:#f5f7fa;border:1px solid #d3d9e2;border-radius:10px;padding:12px 14px;white-space:pre-wrap}
+.nt{color:#4b5563;font-size:.85rem}
+.orig{background:#f4f6f8;border:1px solid #d7dce3;border-radius:10px;padding:12px 14px;white-space:pre-wrap}
 mark{padding:0 3px;border-radius:4px;color:inherit}
-mark.confirmed{background:#d6efe3;border-bottom:2px solid #1b7a52}
+mark.confirmed{background:#d6efe3;border-bottom:2px solid #176b49}
 mark.unclear,mark.vague{background:#fff1b3;border-bottom:2px dashed #7a5200}
-.foot{max-width:820px;margin:0 auto 30px;padding:0 20px;text-align:center;color:#5b536b;font-size:.85rem}
+.vg{text-decoration:underline wavy #7a5200;text-underline-offset:3px;font-weight:600}
+.foot{max-width:820px;margin:0 auto 30px;padding:0 20px;text-align:center;color:#4b5563;font-size:.85rem}
 @media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}.sheet{padding:20px 16px}}
 @media print{
   body{background:#fff}
@@ -334,6 +591,8 @@ function buildReport() {
   const date = new Date().toLocaleDateString('en-IN', {day: 'numeric', month: 'long', year: 'numeric'});
   const orig = $('orig').cloneNode(true);
   orig.querySelectorAll('mark').forEach(m => m.classList.remove('flash'));
+  orig.querySelectorAll('.sr-only').forEach(n => n.remove());
+  orig.querySelectorAll('[data-tip],[data-id],[data-kind]').forEach(n => { n.removeAttribute('data-tip'); n.removeAttribute('data-id'); n.removeAttribute('data-kind'); });
   const rows = r.d.items.map(i => {
     const lab = i.label[0].toUpperCase() + i.label.slice(1);
     const quote = i.quote ? '&ldquo;' + esc(i.quote) + '&rdquo;' : '<em>Not stated by the client</em>';
