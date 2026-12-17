@@ -345,3 +345,31 @@ button.finding:hover:not(:disabled){background:var(--hover);transform:none;box-s
 .so .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}
 .so .sign div{border-top:1px solid var(--inputline);padding-top:4px;color:var(--muted);font-size:.85rem}
 @media(max-width:560px){.so{padding:16px}.so .sign{grid-template-columns:1fr}}
+
+/* ---------- Clarification loop ---------- */
+.loop{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--orange);border-radius:14px;padding:16px 18px;margin:18px 0;box-shadow:var(--shadow)}
+.loop-boxes{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0}
+.loop label{display:block;font-weight:700;margin-bottom:4px}
+.loop .lock{font-weight:400;color:var(--muted)}
+.loop textarea[readonly]{background:var(--card2);color:var(--muted);border-style:dashed;cursor:not-allowed}
+.loop .over{color:var(--gapb);font-weight:700}
+.loop-out{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.loop-out:focus{outline:none}
+.loop-out h4{margin:0 0 6px;font-size:1.05rem}
+.loop-sum{font-weight:700;margin:0 0 8px}
+.loop-out ul{list-style:none;margin:0;padding:0}
+.loop-out li.chg{padding:10px 0;border-bottom:1px solid var(--line)}
+.loop-out li.chg:last-child{border-bottom:0}
+.chg-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.chg-top .arrow{color:var(--muted);font-weight:700}
+.chg .b{font-size:.78rem;font-weight:700;padding:2px 9px;border-radius:10px}
+.chg .b.confirmed{background:var(--ok);color:var(--okb)}
+.chg .b.unclear{background:var(--maybe);color:var(--mayb)}
+.chg .b.missing{background:var(--gap);color:var(--gapb)}
+.chg .b.new{background:var(--card2);color:var(--accent);border:1px solid var(--line)}
+.chg q{display:block;color:var(--muted);font-size:.92rem;margin-top:3px;quotes:"\201C" "\201D"}
+.loop-out .empty{color:var(--muted);font-style:italic}
+.loop-ask{margin-top:10px}
+.loop-ask ol{margin:4px 0;padding-left:22px;list-style:decimal}
+@media(max-width:760px){.loop-boxes{grid-template-columns:1fr}.loop .row button{width:100%}}
+.chg .hint{display:block;margin:2px 0 0;font-size:.8rem}

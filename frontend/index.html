@@ -149,7 +149,7 @@
 
     <div class="cols">
       <div>
-        <h3>Original text</h3>
+        <h3 id="orig-h">Original text</h3>
         <div class="panel"><p id="orig"></p></div>
         <p class="hint">Highlighted words are the client's own. Hover or tap a highlight to see why it was flagged, or press a finding to jump to its quote.</p>
       </div>
@@ -178,6 +178,32 @@
         <button type="button" data-copy="questions"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
       </div>
       <textarea id="questions" aria-labelledby="h-questions"></textarea>
+    </div>
+
+    <div class="loop" id="loop" role="region" aria-labelledby="loop-h">
+      <div class="field-bar">
+        <h3 id="loop-h">Client replied? Close the gaps</h3>
+        <span class="sp"></span>
+        <span class="chip-edit">Round <b id="loop-round">1</b></span>
+      </div>
+      <p class="hint">Paste the client's answer. We check it against their words and update the findings. Only the client's own words count as Confirmed.</p>
+      <div class="loop-boxes">
+        <div>
+          <label for="loop-orig">Original request <span class="lock">(locked)</span></label>
+          <textarea id="loop-orig" readonly rows="6"></textarea>
+        </div>
+        <div>
+          <label for="loop-reply">Client's reply</label>
+          <textarea id="loop-reply" rows="6" placeholder="Paste what the client wrote back..." aria-describedby="loop-count"></textarea>
+          <p class="hint" id="loop-count"></p>
+        </div>
+      </div>
+      <div class="row">
+        <button id="loopGo" class="main big" type="button"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>Analyse reply</span></button>
+        <button id="loopUndo" class="ghost" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg>Undo last reply</button>
+      </div>
+      <div id="loop-msg"></div>
+      <div id="loop-out" class="loop-out" tabindex="-1" hidden></div>
     </div>
 
     <div class="field">

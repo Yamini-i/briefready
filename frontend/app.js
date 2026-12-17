@@ -224,7 +224,9 @@ $('go').onclick = async () => {
   if (anyEdited() && !window.confirm('You edited the questions, brief or checklist. Analysing again will replace your edits. Continue?')) return;
   busy = true; setLoading(true);
   try {
-    render(text, await requestAnalysis(text));
+    const d = await requestAnalysis(text);
+    render(text, d);
+    startLoop(text, d);
   } catch (e) {
     if (!(e instanceof UiError)) console.error(e);
     showError(e instanceof UiError ? e : new UiError('Something went wrong', 'Try again. If it keeps happening, reload the page.'));
@@ -786,6 +788,145 @@ $('soDownload').onclick = () => {
   a.download = 'BriefReady-signoff-' + new Date().toISOString().slice(0, 10) + '.html';
   a.click();
   toast('Downloaded sign-off pack');
+};
+
+// ---------- Clarification loop: paste the client's reply, re-check, show what changed ----------
+const LOOP_MAX = 3000;                       // same limit as the server
+const RANK = {missing: 0, unclear: 1, confirmed: 2};
+const replyHead = n => '\n\nClient reply ' + n + ':\n';
+let loop = null;                             // {text, d, history[], lastReply}
+
+function startLoop(text, d) {
+  loop = {text, d, history: [], lastReply: ''};
+  $('loop-orig').value = text;
+  $('loop-reply').value = '';
+  $('loop-out').hidden = true; $('loop-out').replaceChildren();
+  $('loop-msg').replaceChildren();
+  syncLoop();
+}
+
+function syncLoop() {
+  const n = loop.history.length;
+  $('loop-round').textContent = String(n + 1);
+  $('loopUndo').hidden = n === 0;
+  $('orig-h').textContent = n ? 'Request and client replies' : 'Original text';
+  updateLoopCount();
+}
+
+function updateLoopCount() {
+  if (!loop) return;
+  const left = LOOP_MAX - loop.text.length - replyHead(loop.history.length + 1).length - $('loop-reply').value.trim().length;
+  const p = $('loop-count');
+  p.textContent = left >= 0 ? left + ' characters left for the reply' : 'Too long by ' + (-left) + ' characters. Shorten the reply.';
+  p.classList.toggle('over', left < 0);
+}
+$('loop-reply').addEventListener('input', updateLoopCount);
+$('loop-reply').addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); $('loopGo').click(); }
+});
+
+// Compare two analyses. Match findings by title (or by category when it is unambiguous).
+const normTitle = s => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
+function diffItems(oldD, newD, prevLen) {
+  const byTitle = new Map(oldD.items.map(i => [normTitle(i.title), i]));
+  const catCount = (d, c) => d.items.filter(i => i.category === c).length;
+  const used = new Set(), changes = [];
+  newD.items.forEach(n => {
+    let o = byTitle.get(normTitle(n.title));
+    if (!o && n.category && catCount(oldD, n.category) === 1 && catCount(newD, n.category) === 1) {
+      o = oldD.items.find(i => i.category === n.category);
+    }
+    if (o) used.add(o);
+    if (o && o.label === n.label) return;
+    changes.push({title: n.title, from: o ? o.label : null, to: n.label, quote: n.quote,
+      fromReply: Boolean(n.quote) && Number.isInteger(n.start) && n.start >= prevLen});
+  });
+  return changes;
+}
+
+function badge(kind, text) { return mk('span', 'b ' + kind, text); }
+
+function showChanges(changes, d) {
+  const out = $('loop-out'); out.replaceChildren(); out.hidden = false;
+  const closed = changes.filter(c => c.from && c.to === 'confirmed' && RANK[c.from] < RANK.confirmed).length;
+  const left = d.items.filter(i => i.label !== 'confirmed').length;
+  out.append(mk('h4', '', 'What changed after the reply'));
+  const sum = closed + ' gap' + (closed === 1 ? '' : 's') + ' closed, ' + left + ' still open.';
+  out.append(mk('p', 'loop-sum', sum));
+
+  if (!changes.length) {
+    out.append(mk('p', 'empty', 'The reply did not change any finding. Check that it answers the questions above, then try again.'));
+  } else {
+    const ul = mk('ul');
+    changes.forEach(c => {
+      const li = mk('li', 'chg'), top = mk('div', 'chg-top');
+      top.append(mk('strong', '', c.title));
+      if (c.from) top.append(badge(c.from, cap(c.from)), mk('span', 'arrow', '\u2192'));
+      else top.append(badge('new', 'New'), mk('span', 'arrow', '\u2192'));
+      top.append(badge(c.to, cap(c.to)));
+      li.append(top);
+      if (c.quote) li.append(mk('q', '', c.quote));
+      if (c.quote && c.fromReply) li.append(mk('span', 'hint', 'From the client\'s reply'));
+      ul.append(li);
+    });
+    out.append(ul);
+  }
+
+  if (d.questions.length) {
+    const ask = mk('div', 'loop-ask'); ask.append(mk('strong', '', 'Still to ask the client'));
+    const ol = mk('ol'); d.questions.forEach(q => ol.append(mk('li', '', q))); ask.append(ol); out.append(ask);
+  }
+  announce(sum);
+  out.scrollIntoView({behavior: smooth(), block: 'start'});
+  out.focus({preventScroll: true});
+}
+
+$('loopGo').onclick = async () => {
+  if (busy || !loop) return;
+  const host = $('loop-msg'); host.replaceChildren();
+  const clear = () => host.replaceChildren();
+  const reply = $('loop-reply').value.trim();
+  if (!reply) {
+    showAlert(host, 'error', 'Paste the client\'s reply first', 'Copy what the client wrote back and paste it in the right-hand box.', {dismiss: clear});
+    $('loop-reply').focus(); return;
+  }
+  if (reply === loop.lastReply) { toast('That reply is already included'); return; }
+  const combined = loop.text + replyHead(loop.history.length + 1) + reply;
+  if (combined.length > LOOP_MAX) {
+    showAlert(host, 'error', 'Too much text', 'The request and replies together can be up to ' + LOOP_MAX + ' characters. Yours is ' + combined.length + '. Shorten the reply and try again.', {dismiss: clear});
+    $('loop-reply').focus(); return;
+  }
+  if (anyEdited() && !window.confirm('You edited the questions, brief or checklist. Analysing the reply will replace your edits. Continue?')) return;
+  busy = true;
+  const btn = $('loopGo'), lab = btn.querySelector('span');
+  btn.disabled = true; lab.textContent = 'Checking the reply...';
+  try {
+    const prev = {text: loop.text, d: loop.d};
+    const d = await requestAnalysis(combined);
+    const changes = diffItems(prev.d, d, prev.text.length);
+    loop.history.push(prev); loop.text = combined; loop.d = d; loop.lastReply = reply;
+    render(combined, d);
+    $('loop-reply').value = '';
+    syncLoop();
+    showChanges(changes, d);
+  } catch (e) {
+    if (!(e instanceof UiError)) console.error(e);
+    const err = e instanceof UiError ? e : new UiError('Something went wrong', 'Try again. If it keeps happening, reload the page.');
+    showAlert(host, 'error', err.title, err.detail, {dismiss: clear,
+      actions: err.retry ? [{label: 'Try again', icon: 'refresh', run: () => { clear(); $('loopGo').click(); }}] : []});
+  }
+  busy = false; btn.disabled = false; lab.textContent = 'Analyse reply';
+};
+
+$('loopUndo').onclick = () => {
+  if (busy || !loop || !loop.history.length) return;
+  if (anyEdited() && !window.confirm('You edited the questions, brief or checklist. Undoing will replace your edits. Continue?')) return;
+  const prev = loop.history.pop();
+  loop.text = prev.text; loop.d = prev.d; loop.lastReply = '';
+  render(prev.text, prev.d);
+  $('loop-out').hidden = true; $('loop-out').replaceChildren(); $('loop-msg').replaceChildren();
+  syncLoop();
+  toast('Last reply removed');
 };
 
 // ---------- Scroll-in animations ----------
