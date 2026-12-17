@@ -325,3 +325,23 @@ button.finding:hover:not(:disabled){background:var(--hover);transform:none;box-s
   .panel,.score,.count{box-shadow:none}
   textarea{border:0;height:auto;min-height:0;overflow:visible}
 }
+
+/* ---------- Scope sign-off pack ---------- */
+.so{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:10px 0 14px;box-shadow:var(--shadow)}
+.so-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;border-bottom:2px solid var(--orange);padding-bottom:8px;margin-bottom:6px}
+.so-head b{font:800 1.25rem Georgia,serif}
+.so-head span{color:var(--muted);font-size:.9rem}
+.so h4{margin:16px 0 6px;font-size:1rem;color:var(--accent)}
+.so ol,.so ul{margin:4px 0;padding-left:22px}
+.so li{margin:6px 0}
+.so q{display:block;color:var(--muted);font-size:.92rem;quotes:"\201C" "\201D"}
+.so .pill{display:inline-block;font-size:.8rem;font-weight:700;padding:2px 10px;border-radius:999px;margin-bottom:4px}
+.so .pill.ready{background:var(--ok);color:var(--okb)}
+.so .pill.draft{background:var(--maybe);color:var(--mayb)}
+.so .tag{font-size:.78rem;font-weight:700;padding:1px 8px;border-radius:10px;margin-left:6px}
+.so .tag.unclear{background:var(--maybe);color:var(--mayb)}
+.so .tag.missing{background:var(--gap);color:var(--gapb)}
+.so .empty{color:var(--muted);font-style:italic}
+.so .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}
+.so .sign div{border-top:1px solid var(--inputline);padding-top:4px;color:var(--muted);font-size:.85rem}
+@media(max-width:560px){.so{padding:16px}.so .sign{grid-template-columns:1fr}}

@@ -399,6 +399,7 @@ function render(text, d) {
       ? 'Partly clear. Ask the questions below before you start.'
       : 'Very vague. Ask the questions below first.';
   lastReport = {text, d, counts, score, hint: $('scorehint').textContent};
+  renderSignoff();
 
   renderFindings(d, els);
   setFilter('all');
@@ -632,9 +633,8 @@ $('exportHtml').onclick = () => {
   toast('Downloaded your polished brief');
 };
 
-// Save as PDF: print the branded document from a hidden frame (no pop-up, so it is never blocked)
-$('print').onclick = () => {
-  if (!lastReport) { toast('Analyse a request first'); return; }
+// Print a finished HTML document from a hidden frame (no pop-up, so it is never blocked)
+function printDoc(html) {
   const f = document.createElement('iframe');
   f.setAttribute('aria-hidden', 'true');
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
@@ -643,9 +643,149 @@ $('print').onclick = () => {
     f.contentWindow.print();
     setTimeout(() => f.remove(), 60000);
   };
-  f.srcdoc = buildReport();
+  f.srcdoc = html;
   document.body.append(f);
   toast('Choose "Save as PDF" in the print window');
+}
+$('print').onclick = () => {
+  if (!lastReport) { toast('Analyse a request first'); return; }
+  printDoc(buildReport());
+};
+
+// ---------- Scope sign-off pack (built only from confirmed items that have a verified quote) ----------
+function signoffData() {
+  const items = lastReport ? lastReport.d.items : [];
+  const isScope = i => i.label === 'confirmed' && i.quote;
+  return {scope: items.filter(isScope), open: items.filter(i => !isScope(i))};
+}
+const soDate = () => new Date().toLocaleDateString('en-IN', {day: 'numeric', month: 'long', year: 'numeric'});
+
+function mk(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function renderSignoff() {
+  const {scope, open} = signoffData();
+  const box = $('so'); box.replaceChildren();
+  const head = mk('div', 'so-head');
+  head.append(mk('b', '', 'Scope sign-off'), mk('span', '', soDate()));
+  box.append(head);
+  const ready = scope.length > 0 && open.length === 0;
+  box.append(mk('span', 'pill ' + (ready ? 'ready' : 'draft'),
+    ready ? 'Ready for sign-off' : 'Draft: ' + open.length + ' open item' + (open.length === 1 ? '' : 's')));
+
+  box.append(mk('h4', '', 'Confirmed scope'));
+  if (!scope.length) {
+    box.append(mk('p', 'empty', 'Nothing is confirmed in the client\'s words yet. Ask the questions above, then analyse the answer.'));
+  } else {
+    const ol = mk('ol');
+    scope.forEach(i => {
+      const li = mk('li'); li.append(mk('b', '', i.title), mk('q', '', i.quote)); ol.append(li);
+    });
+    box.append(ol);
+  }
+
+  box.append(mk('h4', '', 'Open items (not yet agreed)'));
+  if (!open.length) {
+    box.append(mk('p', 'empty', 'None. Every point is confirmed.'));
+  } else {
+    const ul = mk('ul');
+    open.forEach(i => {
+      const li = mk('li', '', i.title);
+      li.append(mk('span', 'tag ' + i.label, cap(i.label)));
+      ul.append(li);
+    });
+    box.append(ul);
+  }
+
+  const sign = mk('div', 'sign');
+  ['Approved by (name)', 'Signature', 'Date'].forEach(t => sign.append(mk('div', '', t)));
+  box.append(sign);
+
+  $('so-status').textContent = scope.length
+    ? scope.length + ' confirmed, ' + open.length + ' open. Share it with the client when the open list is short.'
+    : 'Not available yet: no confirmed items.';
+  ['soCopy', 'soPrint', 'soDownload'].forEach(id => { $(id).disabled = !scope.length; });
+}
+
+function signoffText() {
+  const {scope, open} = signoffData();
+  const L = ['Subject: Scope summary for your approval', '', 'Hello,', '',
+    'Here is what we understood from your request, in your own words. Please reply "Approved", or tell us what to change.', '',
+    'CONFIRMED SCOPE'];
+  scope.forEach((i, n) => { L.push((n + 1) + '. ' + i.title); L.push('   You said: "' + i.quote + '"'); });
+  L.push('');
+  L.push('STILL OPEN (we need your answer)');
+  if (open.length) open.forEach(i => L.push('- ' + i.title)); else L.push('- Nothing. All points are confirmed.');
+  L.push('', 'Thank you,');
+  return L.join('\n');
+}
+
+const SIGNOFF_CSS = `
+@page{size:A4;margin:14mm}
+body{background:#fff}
+.so-page{max-width:760px;margin:0 auto;padding:24px 28px}
+.so-page h1{font:800 1.7rem Georgia,serif;margin:0}
+.so-page .sub{color:#4b5563;margin:2px 0 6px}
+.so-page h2{margin:16px 0 6px;font-size:1.05rem}
+.so-page li{margin:5px 0;break-inside:avoid}
+.so-page q{display:block;color:#4b5563;font-size:.88rem}
+.so-page .tag{font-size:.75rem;font-weight:700;padding:1px 8px;border-radius:10px;margin-left:6px}
+.so-page .tag.unclear{background:#fff1b3;color:#7a5200}
+.so-page .tag.missing{background:#fbd9de;color:#b3233b}
+.so-page .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:34px}
+.so-page .sign div{border-top:1px solid #14171c;padding-top:4px;color:#4b5563;font-size:.85rem}
+.so-page .note{margin-top:18px;color:#4b5563;font-size:.8rem}
+@media print{.so-page{padding:0}}`;
+
+function buildSignoff() {
+  const {scope, open} = signoffData();
+  const scopeHtml = scope.map(i => '<li><b>' + esc(i.title) + '</b><q>' + esc(i.quote) + '</q></li>').join('');
+  const openHtml = open.length
+    ? '<ul>' + open.map(i => '<li>' + esc(i.title) + '<span class="tag ' + esc(i.label) + '">' + esc(cap(i.label)) + '</span></li>').join('') + '</ul>'
+    : '<p>None. Every point is confirmed.</p>';
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<title>Scope sign-off - BriefReady</title><style>' + REPORT_CSS + SIGNOFF_CSS + '</style></head><body>'
+    + '<header class="top"><div class="wrap"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>BriefReady</div>'
+    + '<div class="meta">Scope sign-off &middot; ' + esc(soDate()) + '</div></div></header>'
+    + '<main class="so-page"><h1>Scope sign-off</h1><p class="sub">For the client to approve. Every line comes from the client\'s own words.</p>'
+    + '<h2>Confirmed scope</h2><ol>' + scopeHtml + '</ol>'
+    + '<h2>Open items (not yet agreed)</h2>' + openHtml
+    + '<div class="sign"><div>Approved by (name)</div><div>Signature</div><div>Date</div></div>'
+    + '<p class="note">No prices or estimates are included. Made with BriefReady.</p></main></body></html>';
+}
+
+$('soCopy').onclick = async () => {
+  if (!lastReport) { toast('Analyse a request first'); return; }
+  const label = $('soCopy').querySelector('span'), txt = signoffText();
+  const reset = () => setTimeout(() => { label.textContent = 'Copy as email text'; }, 1500);
+  try {
+    await navigator.clipboard.writeText(txt);
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.append(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e2) { /* ignore */ }
+    ta.remove();
+    if (!ok) { toast('Could not copy. Use Download instead.'); return; }
+  }
+  label.textContent = 'Copied'; toast('Email text copied'); reset();
+};
+$('soPrint').onclick = () => {
+  if (!lastReport) { toast('Analyse a request first'); return; }
+  printDoc(buildSignoff());
+};
+$('soDownload').onclick = () => {
+  if (!lastReport) { toast('Analyse a request first'); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buildSignoff()], {type: 'text/html'}));
+  a.download = 'BriefReady-signoff-' + new Date().toISOString().slice(0, 10) + '.html';
+  a.click();
+  toast('Downloaded sign-off pack');
 };
 
 // ---------- Scroll-in animations ----------
