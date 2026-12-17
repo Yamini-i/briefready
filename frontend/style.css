@@ -26,7 +26,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;transition:background .3s,color .3s}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI","Noto Sans Devanagari","Nirmala UI",Mangal,sans-serif;transition:background .3s,color .3s}
 body{overflow-x:clip;overflow-wrap:break-word}
 main{max-width:1000px;margin:0 auto;padding:8px 16px 48px}
 
@@ -373,3 +373,11 @@ button.finding:hover:not(:disabled){background:var(--hover);transform:none;box-s
 .loop-ask ol{margin:4px 0;padding-left:22px;list-style:decimal}
 @media(max-width:760px){.loop-boxes{grid-template-columns:1fr}.loop .row button{width:100%}}
 .chg .hint{display:block;margin:2px 0 0;font-size:.8rem}
+
+/* ---------- Hindi / Devanagari ---------- */
+.lang-note{display:flex;gap:6px;align-items:flex-start;margin:8px 0 0}
+.lang-note .i{margin-top:.2em;color:var(--accent)}
+/* Devanagari has marks above and below the line, so it needs more line height */
+:lang(hi){line-height:1.85}
+:lang(hi) mark,:lang(hi) .vg{padding-top:.1em;padding-bottom:.1em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+textarea:lang(hi),#orig:lang(hi){font-family:"Noto Sans Devanagari","Nirmala UI",Mangal,system-ui,sans-serif}

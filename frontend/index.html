@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BriefReady</title>
 <meta name="theme-color" content="#14171c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314171c'/%3E%3Cpath d='M18 33l9 9 19-21' fill='none' stroke='%23e8672a' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script>
   // Set the saved theme before the page paints, so there is no flash
@@ -81,6 +84,7 @@
 
     <label for="input" class="lbl">Client request</label>
     <textarea id="input" maxlength="3000" rows="3" aria-describedby="privacy-note" placeholder="Paste the client's message here, for example: Build a modern website quickly for my bakery..."></textarea>
+    <p class="hint lang-note"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg>You can write in English, Hindi (हिन्दी) or Hinglish. Quotes are always checked against the exact words you paste.</p>
     <div class="row cta">
       <button id="go" class="main big" type="button"><span class="spin" aria-hidden="true"></span><svg class="i go-ico" aria-hidden="true"><use href="#i-search"/></svg><span id="gotext">Analyse request</span></button>
       <span class="kbd-hint">or press <kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>

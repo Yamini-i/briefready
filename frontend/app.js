@@ -31,8 +31,20 @@ const SAMPLES = [
   {icon: 'cart', title: 'Online store', hint: 'Shopify shop',
    text: "Set up a nice Shopify store for my handmade candles with online payments. Easy checkout is important. I need it within 3 weeks."},
   {icon: 'dash', title: 'School dashboard', hint: 'Very vague',
-   text: "Our school wants a flexible dashboard for teachers. Make it professional and easy to use. We will decide the details later."}
+   text: "Our school wants a flexible dashboard for teachers. Make it professional and easy to use. We will decide the details later."},
+  {icon: 'globe', title: 'बेकरी वेबसाइट', hint: 'Hindi',
+   text: "मुझे अपनी बेकरी के लिए एक अच्छी वेबसाइट चाहिए। उसमें हमारा मेन्यू हो और लोग ऑर्डर कर सकें। जल्दी बना दीजिए।"},
+  {icon: 'phone', title: 'Gym app', hint: 'Hinglish',
+   text: "Mujhe apne gym ke liye ek simple app chahiye jisme members class book kar sakein. App fast aur user-friendly honi chahiye. Naye saal se pehle launch karna hai."},
+  {icon: 'mail', title: 'Wedding site', hint: 'Hinglish',
+   text: "Meri shaadi ke liye ek sundar wedding invitation website banani hai, photos aur RSVP form ke saath. Budget 15000 tak hai, 10 January tak chahiye."}
 ];
+
+// Mark text that contains Devanagari so the browser picks the right font, line height and line breaks
+const hasDevanagari = s => /[\u0900-\u097F]/.test(s || '');
+function markScript(el, text) {
+  if (hasDevanagari(text)) el.setAttribute('lang', 'hi'); else el.removeAttribute('lang');
+}
 
 const gallery = $('gallery');
 SAMPLES.forEach(s => {
@@ -45,7 +57,7 @@ SAMPLES.forEach(s => {
   tx.append(t, h);
   b.append(ic, tx);
   b.onclick = () => {
-    $('input').value = s.text; $('msg').textContent = '';
+    $('input').value = s.text; $('msg').textContent = ''; markScript($('input'), s.text);
     document.querySelectorAll('.card').forEach(c => { c.classList.toggle('picked', c === b); c.setAttribute('aria-pressed', String(c === b)); });
     updateCounter(); $('input').focus();
   };
@@ -82,6 +94,8 @@ $('input').addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); $('go').click(); }
 });
 updateCounter();
+
+$('input').addEventListener('input', () => markScript($('input'), $('input').value));
 
 // ---------- Analyse with progress messages ----------
 const PROGRESS = [
@@ -402,6 +416,10 @@ function render(text, d) {
       : 'Very vague. Ask the questions below first.';
   lastReport = {text, d, counts, score, hint: $('scorehint').textContent};
   renderSignoff();
+  markScript($('orig'), text);
+  ['questions', 'brief', 'checklist'].forEach(f => markScript($(f), (d.questions || []).join(' ') + d.brief_text + d.checklist_text));
+  markScript($('so'), text);
+  markScript($('loop-orig'), text);
 
   renderFindings(d, els);
   setFilter('all');
@@ -533,11 +551,13 @@ function mdToHtml(md, skipTitle) {
   return out.join('\n');
 }
 
+const DEV_FONT_LINK = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&display=swap">';
 const REPORT_CSS = `
 *{box-sizing:border-box}
 @page{size:A4;margin:14mm}
 html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-body{margin:0;background:#e9edf1;color:#14171c;font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{margin:0;background:#e9edf1;color:#14171c;font:15px/1.6 system-ui,-apple-system,"Segoe UI","Noto Sans Devanagari","Nirmala UI",Mangal,sans-serif}
+:lang(hi){line-height:1.85}
 .top{background:radial-gradient(60% 140% at 100% 0%,rgba(232,103,42,.40),transparent 60%),linear-gradient(160deg,#0a0c10,#14171c 50%,#232831);color:#fff;padding:22px 0 26px;border-bottom:4px solid #e8672a}
 .wrap{max-width:820px;margin:0 auto;padding:0 20px}
 .top .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -603,8 +623,8 @@ function buildReport() {
     return '<tr><td><span class="b ' + esc(i.label) + '">' + esc(lab) + '</span></td><td>' + esc(i.title)
       + '</td><td>' + quote + note + '</td></tr>';
   }).join('');
-  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
-    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+  return '<!DOCTYPE html><html lang="' + (hasDevanagari(r.text) ? 'hi' : 'en') + '"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">' + DEV_FONT_LINK
     + '<title>Project brief - BriefReady</title><style>' + REPORT_CSS + '</style></head><body>'
     + '<header class="top"><div class="wrap"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>BriefReady</div>'
     + '<div class="meta">Project brief &middot; ' + esc(date) + '</div></div></header>'
@@ -641,8 +661,10 @@ function printDoc(html) {
   f.setAttribute('aria-hidden', 'true');
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   f.onload = () => {
-    f.contentWindow.focus();
-    f.contentWindow.print();
+    const w = f.contentWindow;
+    const ready = w.document.fonts && w.document.fonts.ready ? w.document.fonts.ready : Promise.resolve();
+    // wait for fonts (Hindi text needs them), but never longer than 3 seconds
+    Promise.race([ready, new Promise(r => setTimeout(r, 3000))]).then(() => { w.focus(); w.print(); });
     setTimeout(() => f.remove(), 60000);
   };
   f.srcdoc = html;
@@ -749,8 +771,8 @@ function buildSignoff() {
   const openHtml = open.length
     ? '<ul>' + open.map(i => '<li>' + esc(i.title) + '<span class="tag ' + esc(i.label) + '">' + esc(cap(i.label)) + '</span></li>').join('') + '</ul>'
     : '<p>None. Every point is confirmed.</p>';
-  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
-    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+  return '<!DOCTYPE html><html lang="' + (hasDevanagari(lastReport.text) ? 'hi' : 'en') + '"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">' + DEV_FONT_LINK
     + '<title>Scope sign-off - BriefReady</title><style>' + REPORT_CSS + SIGNOFF_CSS + '</style></head><body>'
     + '<header class="top"><div class="wrap"><div class="brand"><span class="logo"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>BriefReady</div>'
     + '<div class="meta">Scope sign-off &middot; ' + esc(soDate()) + '</div></div></header>'
@@ -820,7 +842,7 @@ function updateLoopCount() {
   p.textContent = left >= 0 ? left + ' characters left for the reply' : 'Too long by ' + (-left) + ' characters. Shorten the reply.';
   p.classList.toggle('over', left < 0);
 }
-$('loop-reply').addEventListener('input', updateLoopCount);
+$('loop-reply').addEventListener('input', () => { markScript($('loop-reply'), $('loop-reply').value); updateLoopCount(); });
 $('loop-reply').addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); $('loopGo').click(); }
 });
@@ -906,7 +928,7 @@ $('loopGo').onclick = async () => {
     const changes = diffItems(prev.d, d, prev.text.length);
     loop.history.push(prev); loop.text = combined; loop.d = d; loop.lastReply = reply;
     render(combined, d);
-    $('loop-reply').value = '';
+    $('loop-reply').value = ''; markScript($('loop-reply'), '');
     syncLoop();
     showChanges(changes, d);
   } catch (e) {
