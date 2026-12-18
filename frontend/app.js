@@ -416,6 +416,7 @@ function render(text, d) {
       : 'Very vague. Ask the questions below first.';
   lastReport = {text, d, counts, score, hint: $('scorehint').textContent};
   renderSignoff();
+  renderQList(d.questions || []);
   markScript($('orig'), text);
   ['questions', 'brief', 'checklist'].forEach(f => markScript($(f), (d.questions || []).join(' ') + d.brief_text + d.checklist_text));
   markScript($('so'), text);
@@ -812,6 +813,71 @@ $('soDownload').onclick = () => {
   toast('Downloaded sign-off pack');
 };
 
+// ---------- "Ask this": copy one question at a time ----------
+async function copyText(txt) {
+  try { await navigator.clipboard.writeText(txt); return true; } catch (e) { /* fall through */ }
+  const ta = document.createElement('textarea');
+  ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.append(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e2) { /* ignore */ }
+  ta.remove();
+  return ok;
+}
+
+function askList(questions) {
+  const ol = mk('ol', 'ask');
+  questions.forEach(q => {
+    const li = mk('li'), b = mk('button', 'ghost');
+    b.type = 'button';
+    b.setAttribute('aria-label', 'Copy this question: ' + q);
+    b.append(icon('copy'), document.createTextNode('Ask this'));
+    b.onclick = async () => {
+      const ok = await copyText(q);
+      toast(ok ? 'Question copied. Paste it into your message.' : 'Could not copy. Select the text instead.');
+      if (ok) { b.lastChild.textContent = 'Copied'; setTimeout(() => { b.lastChild.textContent = 'Ask this'; }, 1500); }
+    };
+    li.append(mk('span', '', q), b);
+    ol.append(li);
+  });
+  return ol;
+}
+
+function renderQList(questions) {
+  const box = $('qlist'); box.replaceChildren();
+  box.hidden = !questions.length;
+  if (!questions.length) return;
+  box.append(mk('p', 'hint', 'Tap "Ask this" to copy one question and paste it into your message to the client.'), askList(questions));
+}
+
+// ---------- Score before and after ----------
+function scoreCompare(from, to) {
+  const wrap = mk('div', 'cmp');
+  const diff = to - from;
+  const top = mk('div', 'cmp-top'), nums = mk('div', 'cmp-nums');
+  const oldEl = mk('span', 'old', from + '%'), newEl = mk('span', '', String(from) + '%');
+  nums.append(oldEl, mk('span', 'arrow', '\u2192'), newEl);
+  const delta = mk('span', 'cmp-delta ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : 'same'),
+    diff > 0 ? '+' + diff + ' points' : diff < 0 ? diff + ' points' : 'No change');
+  top.append(mk('strong', '', 'Clarity score'), nums, delta);
+  const bar = mk('div', 'cmp-bar'), fill = mk('div', 'cmp-fill'), tick = mk('div', 'cmp-old');
+  fill.style.width = from + '%'; tick.style.left = 'calc(' + from + '% - 1px)';
+  bar.append(fill, tick);
+  wrap.append(top, bar);
+  // animate after it is on the page
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setTimeout(() => {
+    fill.style.width = to + '%';
+    if (reduce || diff === 0) { newEl.textContent = to + '%'; return; }
+    const t0 = performance.now(), dur = 1100;
+    (function step(t) {
+      const k = Math.min(1, (t - t0) / dur);
+      newEl.textContent = Math.round(from + diff * (1 - Math.pow(1 - k, 3))) + '%';
+      if (k < 1) requestAnimationFrame(step);
+    })(t0);
+  }, 150);
+  return wrap;
+}
+
 // ---------- Clarification loop: paste the client's reply, re-check, show what changed ----------
 const LOOP_MAX = 3000;                       // same limit as the server
 const RANK = {missing: 0, unclear: 1, confirmed: 2};
@@ -868,12 +934,15 @@ function diffItems(oldD, newD, prevLen) {
 
 function badge(kind, text) { return mk('span', 'b ' + kind, text); }
 
-function showChanges(changes, d) {
+function showChanges(changes, d, fromScore) {
   const out = $('loop-out'); out.replaceChildren(); out.hidden = false;
   const closed = changes.filter(c => c.from && c.to === 'confirmed' && RANK[c.from] < RANK.confirmed).length;
   const left = d.items.filter(i => i.label !== 'confirmed').length;
   out.append(mk('h4', '', 'What changed after the reply'));
+  const toScore = lastReport.score;
+  out.append(scoreCompare(fromScore, toScore));
   const sum = closed + ' gap' + (closed === 1 ? '' : 's') + ' closed, ' + left + ' still open.';
+  const sayScore = 'Clarity score ' + fromScore + ' percent to ' + toScore + ' percent.';
   out.append(mk('p', 'loop-sum', sum));
 
   if (!changes.length) {
@@ -896,9 +965,9 @@ function showChanges(changes, d) {
 
   if (d.questions.length) {
     const ask = mk('div', 'loop-ask'); ask.append(mk('strong', '', 'Still to ask the client'));
-    const ol = mk('ol'); d.questions.forEach(q => ol.append(mk('li', '', q))); ask.append(ol); out.append(ask);
+    ask.append(askList(d.questions)); out.append(ask);
   }
-  announce(sum);
+  announce(sum + ' ' + sayScore);
   out.scrollIntoView({behavior: smooth(), block: 'start'});
   out.focus({preventScroll: true});
 }
@@ -924,13 +993,14 @@ $('loopGo').onclick = async () => {
   btn.disabled = true; lab.textContent = 'Checking the reply...';
   try {
     const prev = {text: loop.text, d: loop.d};
+    const fromScore = lastReport.score;
     const d = await requestAnalysis(combined);
     const changes = diffItems(prev.d, d, prev.text.length);
     loop.history.push(prev); loop.text = combined; loop.d = d; loop.lastReply = reply;
     render(combined, d);
     $('loop-reply').value = ''; markScript($('loop-reply'), '');
     syncLoop();
-    showChanges(changes, d);
+    showChanges(changes, d, fromScore);
   } catch (e) {
     if (!(e instanceof UiError)) console.error(e);
     const err = e instanceof UiError ? e : new UiError('Something went wrong', 'Try again. If it keeps happening, reload the page.');
